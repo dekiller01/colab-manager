@@ -1,0 +1,46 @@
+name: Vigilante
+
+on:
+  schedule:
+    # Cada 5 minutos (el mínimo que permite GitHub; puede retrasarse unos minutos)
+    - cron: "*/5 * * * *"
+  workflow_dispatch: # permite lanzarlo a mano desde la pestaña Actions
+
+permissions: {}
+
+concurrency:
+  group: vigilante
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping a las URLs
+        env:
+          # Variable del repo: Settings > Secrets and variables > Actions > Variables
+          # Puede contener una o varias URLs separadas por espacio o salto de línea
+          PING_URLS: ${{ vars.PING_URLS }}
+        run: |
+          if [ -z "$PING_URLS" ]; then
+            echo "::error::Falta la variable PING_URLS (Settings > Secrets and variables > Actions > Variables)."
+            exit 1
+          fi
+
+          for url in $PING_URLS; do
+            echo "Ping a $url"
+            # --max-time 90: un servicio dormido puede tardar 30-60 s en despertar
+            if curl -fsS -o /dev/null \
+                 -w "HTTP %{http_code} en %{time_total}s\n" \
+                 --max-time 90 --retry 2 --retry-delay 10 --retry-all-errors \
+                 -A "vigilante-github/1.0" "$url"; then
+              echo "OK: $url"
+            else
+              echo "::warning::No respondió: $url"
+            fi
+          done
+
+          # Siempre termina bien para no llenar tu correo de avisos de fallo;
+          # los avisos quedan visibles en el registro de cada ejecución.
+          exit 0
